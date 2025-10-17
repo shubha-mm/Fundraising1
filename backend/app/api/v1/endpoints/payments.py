@@ -26,6 +26,89 @@ async def create_payment(
         # Create payment
         payment = await payment_service.create_payment(payment_data, current_user)
         
+        # Send donation confirmation email
+        try:
+            from app.services.email_service import EmailService
+            email_service = EmailService()
+            
+            # Get campaign details for the email
+            campaign_result = supabase.table("campaigns").select("title, user_id").eq("id", payment.campaign_id).execute()
+            if campaign_result.data:
+                campaign_title = campaign_result.data[0]["title"]
+                campaign_owner_id = campaign_result.data[0]["user_id"]
+                
+                # Get campaign owner details
+                owner_result = supabase.table("users").select("first_name, last_name").eq("id", campaign_owner_id).execute()
+                if owner_result.data:
+                    owner_name = f"{owner_result.data[0]['first_name']} {owner_result.data[0]['last_name']}"
+                else:
+                    owner_name = "Campaign Owner"
+                
+                donor_name = payment.donor_name or "Anonymous Donor"
+                
+                html_content = f"""
+                <html>
+                <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+                    <div style="background-color: #f8f9fa; padding: 20px; border-radius: 10px;">
+                        <h2 style="color: #4F46E5;">💝 Thank You for Your Donation!</h2>
+                        <p>Hello {donor_name},</p>
+                        <p>Thank you for your generous donation to support <strong>{campaign_title}</strong>!</p>
+                        <p><strong>Donation Details:</strong></p>
+                        <ul>
+                            <li>Amount: ${payment.amount}</li>
+                            <li>Campaign: {campaign_title}</li>
+                            <li>Campaign Owner: {owner_name}</li>
+                            <li>Payment Method: {payment.method.replace('_', ' ').title()}</li>
+                            <li>Date: {payment.created_at.strftime('%Y-%m-%d %H:%M:%S')} UTC</li>
+                        </ul>
+                        <p>Your support makes a real difference in helping students achieve their goals.</p>
+                        <p>A receipt has been generated and is available for your records.</p>
+                        <p>Thank you for supporting student fundraisers!</p>
+                        <hr style="margin: 30px 0; border: none; border-top: 1px solid #dee2e6;">
+                        <p style="color: #6c757d; font-size: 14px;">
+                            Best regards,<br>
+                            The Fundraising Platform Team
+                        </p>
+                    </div>
+                </body>
+                </html>
+                """
+                
+                text_content = f"""
+                Thank You for Your Donation!
+                
+                Hello {donor_name},
+                
+                Thank you for your generous donation to support {campaign_title}!
+                
+                Donation Details:
+                - Amount: ${payment.amount}
+                - Campaign: {campaign_title}
+                - Campaign Owner: {owner_name}
+                - Payment Method: {payment.method.replace('_', ' ').title()}
+                - Date: {payment.created_at.strftime('%Y-%m-%d %H:%M:%S')} UTC
+                
+                Your support makes a real difference in helping students achieve their goals.
+                
+                A receipt has been generated and is available for your records.
+                
+                Thank you for supporting student fundraisers!
+                
+                Best regards,
+                The Fundraising Platform Team
+                """
+                
+                await email_service.send_email(
+                    payment.donor_email,
+                    "💝 Thank You for Your Donation - Fundraising Platform",
+                    html_content,
+                    text_content
+                )
+                logger.info(f"Donation confirmation email sent to {payment.donor_email}")
+        except Exception as email_error:
+            logger.warning(f"Failed to send donation confirmation email to {payment.donor_email}: {email_error}")
+            # Don't fail payment creation if email fails
+        
         return PaymentResponse(
             id=payment.id,
             campaign_id=payment.campaign_id,

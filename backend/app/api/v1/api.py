@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from app.api.v1.endpoints import auth, campaigns, payments, referrals, shoutouts, milestones, receipts, companies, admin, highlights
+from app.api.v1.endpoints import auth, campaigns, payments, referrals, shoutouts, milestones, receipts, companies, admin, highlights, email_test, otp_verification
 
 api_router = APIRouter()
 
@@ -14,3 +14,5 @@ api_router.include_router(receipts.router, prefix="/receipts", tags=["receipts"]
 api_router.include_router(companies.router, prefix="/companies", tags=["companies"])
 api_router.include_router(admin.router, prefix="/admin", tags=["admin"])
 api_router.include_router(highlights.router, prefix="/highlights", tags=["highlights"])
+api_router.include_router(email_test.router, prefix="/email-test", tags=["email-testing"])
+api_router.include_router(otp_verification.router, prefix="/otp", tags=["otp-verification"])

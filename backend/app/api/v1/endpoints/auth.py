@@ -41,6 +41,41 @@ async def register(user_data: UserCreate):
 
         # Create new user
         user = await user_service.create_user(user_data)
+        
+        # Send OTP for email verification instead of welcome email
+        try:
+            from app.services.otp_service import OTPService
+            from app.services.email_service import EmailService
+            from app.services.email_templates import get_otp_verification_email_html, get_otp_verification_email_text
+            
+            otp_service = OTPService(supabase)
+            email_service = EmailService()
+            
+            # Create OTP
+            otp_data = await otp_service.create_otp(user.email, "email_verification")
+            
+            # Send OTP email
+            user_name = f"{user.first_name} {user.last_name}"
+            html_content = get_otp_verification_email_html(user_name, otp_data["otp_code"])
+            text_content = get_otp_verification_email_text(user_name, otp_data["otp_code"])
+            
+            email_sent = await email_service.send_email(
+                user.email,
+                "🔐 Email Verification Code - Fundraising Platform",
+                html_content,
+                text_content
+            )
+            
+            if email_sent:
+                logger.info(f"OTP verification email sent to {user.email}")
+            else:
+                logger.warning(f"Failed to send OTP verification email to {user.email}")
+                # Still return success as user was created
+                
+        except Exception as email_error:
+            logger.warning(f"Failed to send OTP verification email to {user.email}: {email_error}")
+            # Don't fail registration if email fails
+        
         return UserResponse(
             id=user.id,
             email=user.email,
@@ -94,8 +129,72 @@ async def login(login_data: UserLogin):
         if not user_internal.password_hash or not verify_password(login_data.password, user_internal.password_hash):
             raise AuthenticationException("Invalid email or password")
         
+        # Check if user is verified
+        if not user_internal.is_verified:
+            raise AuthenticationException("Please verify your email address before logging in. Check your email for the verification code.")
+        
         # Convert to public user for response
         user = user_internal.to_public_user()
+        
+        # Send login notification email
+        try:
+            from app.services.email_service import EmailService
+            email_service = EmailService()
+            user_name = f"{user.first_name} {user.last_name}"
+            
+            # Create login notification email
+            html_content = f"""
+            <html>
+            <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+                <div style="background-color: #f8f9fa; padding: 20px; border-radius: 10px;">
+                    <h2 style="color: #4F46E5;">🔐 Login Notification</h2>
+                    <p>Hello {user_name},</p>
+                    <p>You have successfully logged into your Fundraising Platform account.</p>
+                    <p><strong>Login Details:</strong></p>
+                    <ul>
+                        <li>Email: {user.email}</li>
+                        <li>Role: {user.role.title()}</li>
+                        <li>Time: {__import__('datetime').datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC</li>
+                    </ul>
+                    <p>If this wasn't you, please contact support immediately.</p>
+                    <hr style="margin: 30px 0; border: none; border-top: 1px solid #dee2e6;">
+                    <p style="color: #6c757d; font-size: 14px;">
+                        Best regards,<br>
+                        The Fundraising Platform Team
+                    </p>
+                </div>
+            </body>
+            </html>
+            """
+            
+            text_content = f"""
+            Login Notification
+            
+            Hello {user_name},
+            
+            You have successfully logged into your Fundraising Platform account.
+            
+            Login Details:
+            - Email: {user.email}
+            - Role: {user.role.title()}
+            - Time: {__import__('datetime').datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC
+            
+            If this wasn't you, please contact support immediately.
+            
+            Best regards,
+            The Fundraising Platform Team
+            """
+            
+            await email_service.send_email(
+                user.email,
+                "🔐 Login Notification - Fundraising Platform",
+                html_content,
+                text_content
+            )
+            logger.info(f"Login notification email sent to {user.email}")
+        except Exception as email_error:
+            logger.warning(f"Failed to send login notification email to {user.email}: {email_error}")
+            # Don't fail login if email fails
         
         # Create access token
         access_token = create_access_token(data={"sub": str(user.id)})
@@ -160,6 +259,76 @@ async def reset_password(token: str, new_password: str):
         user_service = UserService(supabase)
         
         result = await user_service.reset_password(token, new_password)
+        
+        # Send password reset confirmation email
+        if result:
+            try:
+                from app.services.email_service import EmailService
+                email_service = EmailService()
+                
+                # Get user info for the email
+                user_result = supabase.table("users").select("*").eq("reset_token", token).execute()
+                if user_result.data:
+                    user_data = user_result.data[0]
+                    user_name = f"{user_data['first_name']} {user_data['last_name']}"
+                    user_email = user_data['email']
+                    
+                    html_content = f"""
+                    <html>
+                    <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+                        <div style="background-color: #f8f9fa; padding: 20px; border-radius: 10px;">
+                            <h2 style="color: #4F46E5;">✅ Password Reset Successful</h2>
+                            <p>Hello {user_name},</p>
+                            <p>Your password has been successfully reset for your Fundraising Platform account.</p>
+                            <p><strong>Security Details:</strong></p>
+                            <ul>
+                                <li>Email: {user_email}</li>
+                                <li>Reset Time: {__import__('datetime').datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC</li>
+                                <li>Status: Password successfully changed</li>
+                            </ul>
+                            <p>If you didn't make this change, please contact support immediately.</p>
+                            <p>You can now log in with your new password.</p>
+                            <hr style="margin: 30px 0; border: none; border-top: 1px solid #dee2e6;">
+                            <p style="color: #6c757d; font-size: 14px;">
+                                Best regards,<br>
+                                The Fundraising Platform Team
+                            </p>
+                        </div>
+                    </body>
+                    </html>
+                    """
+                    
+                    text_content = f"""
+                    Password Reset Successful
+                    
+                    Hello {user_name},
+                    
+                    Your password has been successfully reset for your Fundraising Platform account.
+                    
+                    Security Details:
+                    - Email: {user_email}
+                    - Reset Time: {__import__('datetime').datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC
+                    - Status: Password successfully changed
+                    
+                    If you didn't make this change, please contact support immediately.
+                    
+                    You can now log in with your new password.
+                    
+                    Best regards,
+                    The Fundraising Platform Team
+                    """
+                    
+                    await email_service.send_email(
+                        user_email,
+                        "✅ Password Reset Successful - Fundraising Platform",
+                        html_content,
+                        text_content
+                    )
+                    logger.info(f"Password reset confirmation email sent to {user_email}")
+            except Exception as email_error:
+                logger.warning(f"Failed to send password reset confirmation email: {email_error}")
+                # Don't fail password reset if email fails
+        
         return {"message": "Password reset successfully"}
     except Exception as e:
         logger.error(f"Password reset error: {e}")

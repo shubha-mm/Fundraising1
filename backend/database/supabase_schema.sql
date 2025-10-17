@@ -216,6 +216,33 @@ CREATE POLICY "Payments viewable by campaign owner and donor" ON campaign_paymen
     donor_id::text = auth.uid()::text
 );
 
+-- 12. OTP verifications table
+CREATE TABLE IF NOT EXISTS otp_verifications (
+    id BIGSERIAL PRIMARY KEY,
+    email VARCHAR(255) NOT NULL,
+    otp_code VARCHAR(10) NOT NULL,
+    purpose VARCHAR(50) DEFAULT 'email_verification' CHECK (purpose IN ('email_verification', 'password_reset', 'login_verification')),
+    expires_at TIMESTAMP NOT NULL,
+    attempts INTEGER DEFAULT 0,
+    is_used BOOLEAN DEFAULT FALSE,
+    verified_at TIMESTAMP,
+    expired_at TIMESTAMP,
+    created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- Create indexes for OTP table
+CREATE INDEX IF NOT EXISTS idx_otp_email ON otp_verifications(email);
+CREATE INDEX IF NOT EXISTS idx_otp_purpose ON otp_verifications(purpose);
+CREATE INDEX IF NOT EXISTS idx_otp_expires ON otp_verifications(expires_at);
+CREATE INDEX IF NOT EXISTS idx_otp_used ON otp_verifications(is_used);
+
+-- Enable RLS for OTP table
+ALTER TABLE otp_verifications ENABLE ROW LEVEL SECURITY;
+
+-- Create RLS policies for OTP table
+CREATE POLICY "Users can insert OTPs" ON otp_verifications FOR INSERT WITH CHECK (true);
+CREATE POLICY "Users can view own OTPs" ON otp_verifications FOR SELECT USING (email = auth.uid()::text);
+
 -- Insert a default admin user (replace with your details)
 INSERT INTO users (email, password_hash, first_name, last_name, role, is_verified) 
 VALUES ('admin@fundraising.com', '$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewdBPj4J/8.8.8.8', 'Admin', 'User', 'admin', true)

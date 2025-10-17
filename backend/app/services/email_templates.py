@@ -5,6 +5,66 @@ Email templates for the fundraising platform
 from app.core.config import settings
 
 
+def get_otp_verification_email_html(user_name: str, otp_code: str) -> str:
+    """Get HTML content for OTP verification email"""
+    return f"""
+    <html>
+    <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+        <div style="background-color: #f8f9fa; padding: 20px; border-radius: 10px;">
+            <h2 style="color: #4F46E5;">🔐 Email Verification</h2>
+            <p>Hello {user_name},</p>
+            <p>Welcome to the Fundraising Platform! Please verify your email address to complete your registration.</p>
+            <p><strong>Your verification code is:</strong></p>
+            <div style="text-align: center; margin: 30px 0;">
+                <div style="background-color: #4F46E5; color: white; padding: 20px; border-radius: 10px; font-size: 32px; font-weight: bold; letter-spacing: 5px; display: inline-block;">
+                    {otp_code}
+                </div>
+            </div>
+            <p><strong>Important:</strong></p>
+            <ul>
+                <li>This code will expire in 10 minutes</li>
+                <li>You have 3 attempts to verify</li>
+                <li>If you didn't create this account, please ignore this email</li>
+                <li>Do not share this code with anyone</li>
+            </ul>
+            <p>Enter this code in the verification form to complete your registration.</p>
+            <hr style="margin: 30px 0; border: none; border-top: 1px solid #dee2e6;">
+            <p style="color: #6c757d; font-size: 14px;">
+                Best regards,<br>
+                The Fundraising Platform Team<br>
+                <a href="{settings.FRONTEND_URL}">{settings.FRONTEND_URL}</a>
+            </p>
+        </div>
+    </body>
+    </html>
+    """
+
+
+def get_otp_verification_email_text(user_name: str, otp_code: str) -> str:
+    """Get text content for OTP verification email"""
+    return f"""
+    Email Verification
+    
+    Hello {user_name},
+    
+    Welcome to the Fundraising Platform! Please verify your email address to complete your registration.
+    
+    Your verification code is: {otp_code}
+    
+    Important:
+    - This code will expire in 10 minutes
+    - You have 3 attempts to verify
+    - If you didn't create this account, please ignore this email
+    - Do not share this code with anyone
+    
+    Enter this code in the verification form to complete your registration.
+    
+    Best regards,
+    The Fundraising Platform Team
+    {settings.FRONTEND_URL}
+    """
+
+
 def get_password_reset_email_html(user_name: str, reset_token: str) -> str:
     """Get HTML content for password reset email"""
     return f"""

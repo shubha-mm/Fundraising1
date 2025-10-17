@@ -35,6 +35,82 @@ async def create_campaign(
         # Create campaign
         campaign = await campaign_service.create_campaign(current_user.id, campaign_data)
         
+        # Send campaign creation notification email
+        try:
+            from app.services.email_service import EmailService
+            email_service = EmailService()
+            user_name = f"{current_user.first_name} {current_user.last_name}"
+            
+            html_content = f"""
+            <html>
+            <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+                <div style="background-color: #f8f9fa; padding: 20px; border-radius: 10px;">
+                    <h2 style="color: #4F46E5;">🎉 Campaign Created Successfully!</h2>
+                    <p>Hello {user_name},</p>
+                    <p>Congratulations! Your fundraising campaign has been created successfully.</p>
+                    <p><strong>Campaign Details:</strong></p>
+                    <ul>
+                        <li>Title: {campaign.title}</li>
+                        <li>Goal: ${campaign.goal_amount}</li>
+                        <li>Duration: {campaign.duration_months} months</li>
+                        <li>Status: {campaign.status.title()}</li>
+                        <li>Created: {campaign.created_at.strftime('%Y-%m-%d %H:%M:%S')} UTC</li>
+                    </ul>
+                    <p><strong>Next Steps:</strong></p>
+                    <ol>
+                        <li>Share your campaign with friends and family</li>
+                        <li>Use social media to spread the word</li>
+                        <li>Update your campaign regularly</li>
+                        <li>Thank your supporters</li>
+                    </ol>
+                    <p>Good luck with your fundraising journey!</p>
+                    <hr style="margin: 30px 0; border: none; border-top: 1px solid #dee2e6;">
+                    <p style="color: #6c757d; font-size: 14px;">
+                        Best regards,<br>
+                        The Fundraising Platform Team
+                    </p>
+                </div>
+            </body>
+            </html>
+            """
+            
+            text_content = f"""
+            Campaign Created Successfully!
+            
+            Hello {user_name},
+            
+            Congratulations! Your fundraising campaign has been created successfully.
+            
+            Campaign Details:
+            - Title: {campaign.title}
+            - Goal: ${campaign.goal_amount}
+            - Duration: {campaign.duration_months} months
+            - Status: {campaign.status.title()}
+            - Created: {campaign.created_at.strftime('%Y-%m-%d %H:%M:%S')} UTC
+            
+            Next Steps:
+            1. Share your campaign with friends and family
+            2. Use social media to spread the word
+            3. Update your campaign regularly
+            4. Thank your supporters
+            
+            Good luck with your fundraising journey!
+            
+            Best regards,
+            The Fundraising Platform Team
+            """
+            
+            await email_service.send_email(
+                current_user.email,
+                "🎉 Campaign Created Successfully - Fundraising Platform",
+                html_content,
+                text_content
+            )
+            logger.info(f"Campaign creation notification email sent to {current_user.email}")
+        except Exception as email_error:
+            logger.warning(f"Failed to send campaign creation notification email to {current_user.email}: {email_error}")
+            # Don't fail campaign creation if email fails
+        
         return CampaignResponse(
             id=campaign.id,
             user_id=campaign.user_id,
